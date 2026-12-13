@@ -1,0 +1,11 @@
+{
+  "name": "forge",
+  "version": "4.0.0",
+  "description": "Pitlane for Claude Code: run projects, read logs, give them databases, see env var names (never values), share and deploy. Uses `forge mcp`; needs `forge` on your PATH.",
+  "author": {
+    "name": "Pitlane contributors"
+  },
+  "homepage": "https://github.com/pyANSH/pitlane",
+  "repository": "https://github.com/pyANSH/pitlane",
+  "license": "Apache-2.0"
+}

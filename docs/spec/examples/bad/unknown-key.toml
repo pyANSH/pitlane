@@ -1,0 +1,7 @@
+# expect: `prot` is not a setting Forge knows
+# line: 7
+name = "shop"
+
+[app.api]
+run = "npm start"
+prot = 3000

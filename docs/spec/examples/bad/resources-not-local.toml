@@ -1,0 +1,10 @@
+# expect: can't run containers
+# line: 10
+name = "shop"
+
+[resource.postgres]
+use = "postgres@17"
+
+[env.sandbox]
+safety = "shared"
+resources = ["postgres"]

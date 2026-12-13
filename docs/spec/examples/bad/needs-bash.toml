@@ -1,0 +1,6 @@
+# expect: needs bash
+# line: 6
+name = "shop"
+
+[app.api]
+run = "if [ -f x ]; then npm start; fi"

@@ -1,0 +1,79 @@
+[package]
+name = "forge"
+version = "4.0.0"
+edition = "2024"
+description = "Forge native: one window for every project. Windows, macOS, Linux."
+license = "Apache-2.0"
+
+[[bin]]
+name = "forge"
+path = "src/main.rs"
+
+[[bin]]
+name = "forge-release"
+path = "src/bin/forge-release.rs"
+required-features = ["release-tool"]
+
+[features]
+default = ["ui"]
+# The window (egui). The helper the Windows app keeps inside WSL is built without it.
+ui = ["dep:eframe"]
+# The build machine's release signer (src/bin/forge-release.rs). Never part of a normal build.
+release-tool = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+tiny_http = "0.12"
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+dirs = "7"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.3"
+# Signatures and digests (the same ring 0.17 rustls already links).
+ring = "0.17"
+# local-domains HTTPS: a local certificate authority and its certificates (ring, the copy rustls already links), and
+# the TLS server side of the rustls ureq already brings (one rustls in the tree). `time`: the certificates' dates.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+time = { version = "0.3", default-features = false }
+# Log search: `/pattern/` and the regex toggle (src/logs.rs `Matcher`). Linear time by design; sizes capped there.
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+# The phone package's pairing QR code (drawn in the window). No dependencies.
+qrcodegen = "1.8"
+# The team package's key sharing: a static X25519 identity per Forge (ring only has ephemeral agreement keys).
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+# The setup file (forge.toml) and per-environment containers (docs/RETHINK-2.md; src/setupfile.rs is the bridge).
+forge-manifest = { path = "crates/forge-manifest" }
+forge-compose = { path = "crates/forge-compose" }
+eframe = { version = "0.37", optional = true, default-features = false, features = ["glow", "default_fonts", "wayland", "x11", "clipboard"] }
+
+[dev-dependencies]
+# Writes the window's test screenshots (src/ui/shot.rs). Already in the tree through eframe; never in a release build.
+png = "0.18"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_System_Console", "Win32_System_Pipes", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Time"] }
+
+# resmon: per-process CPU / memory on macOS (Linux reads /proc, Windows uses windows-sys).
+[target.'cfg(target_os = "macos")'.dependencies]
+sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+# Unwind, not abort: a bug in one request answers 500 (api.rs catches it) instead of killing the whole engine.
+panic = "unwind"
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+# Pure-logic libraries of the rethink (docs/RETHINK-2.md). `cargo build` still builds only forge.
+[workspace]
+members = [".", "crates/*"]
+default-members = ["."]

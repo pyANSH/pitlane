@@ -1,0 +1,5 @@
+# Keep builds from starving the machine (WSL ran out of memory with unbounded parallel builds).
+# Incremental off: rustc 1.99 incremental cache overflowed (dep_graph assertion) on this crate twice.
+[build]
+jobs = 6
+incremental = false

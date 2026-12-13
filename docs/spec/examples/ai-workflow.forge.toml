@@ -1,0 +1,13 @@
+name = "ai-workflow"
+
+[app.web]
+dir = "ai-workflow-fe"
+run = "npm run dev"
+port = 5173
+open = true
+needs = ["api"]
+
+[app.api]
+dir = "ai-workflow-be"
+run = "npm run dev"
+port = 3000

@@ -1,0 +1,6 @@
+# expect: no tunnel called `sandbox-db`
+# line: 6
+name = "shop"
+
+[env.sandbox]
+tunnels = ["sandbox-db"]

@@ -1,0 +1,9 @@
+# expect: never run there
+# line: 9
+name = "shop"
+
+[job.seed]
+run = "npm run seed"
+
+[env.prod]
+before = ["seed"]

@@ -1,0 +1,6 @@
+# expect: needs `run`
+# line: 5
+name = "shop"
+
+[app.api]
+port = 3000

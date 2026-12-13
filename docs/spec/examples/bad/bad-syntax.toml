@@ -1,0 +1,6 @@
+# expect: can't read this file
+# line: 5
+name = "shop"
+
+[app.api
+run = "npm start"

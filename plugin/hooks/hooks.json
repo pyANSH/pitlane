@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "forge hook guard-env", "timeout": 10 }]
+      }
+    ]
+  }
+}

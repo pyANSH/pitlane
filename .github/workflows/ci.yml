@@ -1,0 +1,104 @@
+name: ci
+
+# Forge v3: on every push to main and every pull request, lint and test on each OS natively.
+# Releases (installers, signed update list, draft GitHub release) are .github/workflows/release.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # Which machines to test on. Linux arm64 runners are free only for public repositories: while this repository is
+  # private that one is left out, unless the repository variable ARM_RUNNERS is "true"
+  # (Settings > Secrets and variables > Actions > Variables).
+  plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          ARM: ${{ vars.ARM_RUNNERS }}
+        run: |
+          # Oldest Ubuntu still hosted: the same glibc floor the release binaries have.
+          # macos-15 runs on Apple silicon, macos-15-intel on Intel (macos-13 and macos-14 are retired).
+          m='[{"name":"linux-x86_64","os":"ubuntu-22.04"},{"name":"windows-x86_64","os":"windows-latest"},{"name":"macos-aarch64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"}'
+          if [ "$PRIVATE" != "true" ] || [ "$ARM" = "true" ]; then m="$m"',{"name":"linux-aarch64","os":"ubuntu-22.04-arm"}'; fi
+          echo "matrix={\"include\":$m]}" >> "$GITHUB_OUTPUT"
+          echo "$m]"
+
+  test:
+    name: test (${{ matrix.name }})
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Tests make throwaway git repos and commit in them. A runner has no git identity, and Git for Windows turns
+      # line-ending conversion on by default, which changes the bytes tests compare.
+      - name: Git settings the tests need
+        shell: bash
+        run: |
+          git config --global user.name "Forge CI"
+          git config --global user.email "ci@forge.invalid"
+          git config --global init.defaultBranch main
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git --version
+
+      - name: Linux window libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: clippy (window)
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: test (window)
+        run: cargo test --locked
+
+      # The engine without the window is a different build (the Linux sidecar, WSL): lint and test it too, once.
+      - name: clippy (engine only)
+        if: matrix.name == 'linux-x86_64'
+        run: cargo clippy --locked --all-targets --no-default-features --target-dir target/headless -- -D warnings
+      - name: test (engine only)
+        if: matrix.name == 'linux-x86_64'
+        run: cargo test --locked --no-default-features --target-dir target/headless
+
+  scripts:
+    name: packaging scripts
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax and shellcheck
+        run: |
+          for f in scripts/*.sh packaging/linux/AppRun; do bash -n "$f"; done
+          shellcheck --severity=warning scripts/*.sh packaging/linux/AppRun

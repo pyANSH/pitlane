@@ -1,0 +1,7 @@
+# expect: is not an app or resource
+# line: 7
+name = "shop"
+
+[app.web]
+run = "npm run dev"
+needs = ["apii"]

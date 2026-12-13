@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Forge
+GenericName=Project manager
+Comment=One window for every project: run, logs, databases, secrets, Claude Code.
+Exec=forge
+Icon=forge
+Terminal=false
+Categories=Development;
+Keywords=projects;dev;docker;logs;
+StartupWMClass=forge

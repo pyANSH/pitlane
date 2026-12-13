@@ -1,0 +1,11 @@
+# expect: both use port 3000
+# line: 11
+name = "shop"
+
+[app.api]
+run = "npm start"
+port = 3000
+
+[app.web]
+run = "npm run dev"
+port = 3000

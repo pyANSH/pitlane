@@ -1,0 +1,16 @@
+target/
+/dist
+
+# Android (machine paths and build output; the release keystore lives outside the repo)
+*.jks
+*.keystore
+
+# Never in the repository
+graphify-out/
+__pycache__/
+*.pyc
+.env
+.env.*
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/app/build/

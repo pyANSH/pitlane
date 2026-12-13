@@ -1,0 +1,13 @@
+{
+  "name": "pitlane",
+  "owner": {
+    "name": "Pitlane contributors"
+  },
+  "plugins": [
+    {
+      "name": "forge",
+      "source": "./plugin",
+      "description": "Pitlane for Claude Code: run projects, logs, databases, env var names (never values), sharing and deploys through `forge mcp`."
+    }
+  ]
+}

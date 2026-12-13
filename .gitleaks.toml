@@ -1,0 +1,21 @@
+# gitleaks configuration: the default rules, minus the made-up keys in tests.
+# Pitlane has secret detectors and redactors of its own, and their tests need key-shaped values. Every value listed
+# here is invented for a test; none was ever a real key. Add new test values here only when they are made up.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Made-up keys in tests (secret detectors, redactor, vault canaries)"
+regexes = [
+  '''sk_live_FAKE''',
+  '''ghp_FAKE''',
+  '''sk_live_PLANTED''',
+  '''sk-live-abcdef0123456789''',
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''AKIAZ3XQ7PLM4RTY2BWN''',
+  '''glpat-AbC123dEf456GhI''',
+  '''Zx81kQ0pLm29vB7nC4''',
+  '''9fK2mQ7xLp4Rz8Wv3Nb6''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0''',
+  '''MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7''',
+]

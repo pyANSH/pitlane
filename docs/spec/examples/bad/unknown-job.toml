@@ -1,0 +1,6 @@
+# expect: no job called `seed`
+# line: 6
+name = "shop"
+
+[env.local]
+before = ["seed"]

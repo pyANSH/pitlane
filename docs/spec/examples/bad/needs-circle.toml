@@ -1,0 +1,11 @@
+# expect: circle
+# line: 7
+name = "shop"
+
+[app.a]
+run = "npm start"
+needs = ["b"]
+
+[app.b]
+run = "npm start"
+needs = ["a"]

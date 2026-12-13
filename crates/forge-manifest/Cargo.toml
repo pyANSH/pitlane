@@ -1,0 +1,14 @@
+[package]
+name = "forge-manifest"
+version = "0.1.0"
+edition = "2024"
+description = "forge.toml: the project setup file (parse, validate, built-in shell)."
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse", "display", "preserve_order"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+indexmap = { version = "2", features = ["serde"] }
+deno_task_shell = "0.33.3"
+tokio = { version = "1", features = ["rt", "sync"] }

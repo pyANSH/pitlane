@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="forge_bg">#F6F6F7</color>
+    <color name="forge_ember">#F0682A</color>
+    <color name="forge_mark_bg">#14161B</color>
+    <style name="Theme.Forge" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/forge_bg</item>
+        <item name="android:colorAccent">@color/forge_ember</item>
+    </style>
+</resources>

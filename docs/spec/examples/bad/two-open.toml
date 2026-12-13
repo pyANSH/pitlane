@@ -1,0 +1,13 @@
+# expect: More than one app has `open = true`
+# line: 13
+name = "shop"
+
+[app.web]
+run = "npm run dev"
+port = 3000
+open = true
+
+[app.admin]
+run = "npm run admin"
+port = 3001
+open = true

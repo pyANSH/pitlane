@@ -1,0 +1,6 @@
+# expect: two redirects
+# line: 6
+name = "shop"
+
+[job.build]
+run = "npm run build > build.log 2>&1"

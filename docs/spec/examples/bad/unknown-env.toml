@@ -1,0 +1,7 @@
+# expect: no environment called `staging`
+# line: 7
+name = "shop"
+
+[app.api]
+run = "npm start"
+envs = ["staging"]

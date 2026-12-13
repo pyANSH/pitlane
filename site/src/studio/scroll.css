@@ -1,0 +1,67 @@
+
+/* Native-scroll feature story. No wheel/touch cancellation or body scroll lock. */
+.scroll-guide[hidden]{display:none}
+.scroll-guide{display:flex;align-items:center;gap:18px;min-height:46px;padding:5px 0 12px;color:var(--muted);font:10px var(--mono)}
+.scroll-guide-copy{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:210px}
+#scroll-count{color:var(--orange);font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll-progress{height:2px;flex:1;background:var(--line);overflow:hidden}
+.scroll-progress span{height:100%;display:block;background:var(--orange);width:12.5%;transition:width .25s ease}
+#scroll-mode,.scroll-skip,#scroll-stack{font:10px var(--mono);min-height:32px;display:inline-flex;align-items:center;white-space:nowrap}
+#scroll-mode{border-bottom:1px solid var(--line);padding:5px 0;color:var(--ink)}
+#scroll-stack{display:none}
+.scroll-story{position:relative;height:calc(var(--story-height,800px) + var(--story-distance,2600px));overflow:visible;overflow-anchor:none}
+.scroll-story .room-pin{position:sticky;top:20px}
+.scroll-story .room-body{height:var(--story-body,500px);min-height:0}
+.scroll-story #stage{height:100%;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#506353 transparent}
+.scroll-story .inspector{min-height:0;overflow:hidden}
+.scroll-story .inspector ol{min-height:0;overflow:auto;scrollbar-width:thin;flex:1}
+.scroll-story .inspector h3{margin-top:18px}
+.scroll-story .inspector-stat{margin-top:17px}
+.scroll-story .room-caption{padding:10px 0;font-size:8px}
+.scroll-story .command-reply{max-height:45px;overflow:auto}
+@media(max-width:999px),(max-height:799px){
+ .scroll-story .inspector{display:none}
+ .scroll-story .room-body{grid-template-columns:1fr}
+ .scroll-story .room-top{padding:15px 20px}
+ .scroll-story .command-bar{min-height:48px;padding:5px 20px}
+ .scroll-story .room-caption>span:last-child{display:none}
+ #scroll-stack{display:inline-flex;gap:10px;border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+ .scroll-guide-copy{min-width:180px}
+ .scroll-story .graph{height:calc(var(--story-body) - 100px);min-height:270px}
+ .scroll-story .node-projects,.scroll-story .node-agent{top:0}
+ .scroll-story .node-data,.scroll-story .node-deploy{top:calc(50% - 36px)}
+ .scroll-story .node-vault,.scroll-story .node-devices{top:auto;bottom:0}
+}
+@media(max-width:650px){
+ .scroll-story .room-pin{top:10px}
+ .scroll-story .room-top{padding:11px 14px}
+ .scroll-story #stage{padding:14px}
+ .scroll-story .room-tabs{padding:0 14px}
+ .scroll-story .room-tabs button{min-height:42px}
+ .scroll-story .graph{height:auto;min-height:0;gap:9px;margin:8px 0 14px}
+ .scroll-story .graph-center{height:91px;padding-top:3px}
+ .scroll-story .core{height:51px;width:51px;border-radius:16px}
+ .scroll-story .core svg{height:27px;width:27px}
+ .scroll-story .core-orbit{height:69px;width:69px;top:-4px}
+ .scroll-story .graph-center>span{margin-top:11px;font-size:8px}
+ .scroll-story .graph-center>small{display:none}
+ .scroll-story .graph-node{min-height:70px;padding:9px;gap:7px}
+ .scroll-story .graph-node strong{font-size:10px}
+ .scroll-story .graph-node small{font-size:9px;line-height:1.4;margin-top:3px}
+ .scroll-story .node-icon{font-size:16px;width:15px}
+ .scroll-story .graph-foot{font-size:8px}
+ .scroll-story .graph-head .eyebrow{font-size:6px}
+ .scroll-story .graph-head #graph-label{font-size:7px;max-width:100px}
+ .scroll-story .command-bar{padding:5px 14px;gap:9px}
+ .scroll-story .command-bar input{font-size:10px}
+ .scroll-story .room-caption{font-size:6px;padding:8px 0}
+ .scroll-story .room-caption>span{max-width:100%}
+ .scroll-guide{gap:10px;flex-wrap:wrap;padding-bottom:8px;font-size:9px;min-height:61px}
+ .scroll-guide-copy{min-width:0;flex:1;gap:12px;font-size:9px}
+ .scroll-progress{flex-basis:100%;order:5}
+ #scroll-mode,.scroll-skip,#scroll-stack{font-size:8px;min-height:32px}
+ #scroll-stack{padding:6px 7px}
+ .scroll-story .panel-title{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){.scroll-progress span{transition:none}}
+

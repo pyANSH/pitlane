@@ -1,0 +1,139 @@
+# storefront: one folder holding three repos (shop-api, shop-web, shop-mcp).
+# Mapped from spec section 6. Private mode: this file and .forge/ are in .git/info/exclude.
+# No secret values here: only names under [secret] and $NAME references.
+name = "storefront"
+default_env = "local"
+
+# Apps: things that keep running.
+[app.api]
+dir = "shop-api"
+run = ".forge/scripts/api.sh"
+port = 8080
+health = "/health"
+needs = ["postgres", "valkey", "search", "files"]
+limits = { cpus = 2, memory = "4g" }
+values = { LOG_LEVEL = "debug", NODE_ENV = "development" }
+
+[app.web]
+dir = "shop-web"
+run = "npm run start"
+port = 3007
+open = true
+needs = ["api"]
+limits = { cpus = 2, memory = "4g" }
+
+[app.mcp]
+dir = "shop-mcp"
+run = "npm run dev"
+port = 3030
+needs = ["api"]
+
+# Jobs: run once and end.
+[job.migrate]
+dir = "shop-api"
+run = "npm run migrate"
+needs = ["postgres"]
+envs = ["local", "links-test"]
+
+[job.seed]
+dir = "shop-api"
+run = ".forge/scripts/seed.sh"
+needs = ["postgres", "search"]
+envs = ["local"]
+
+[job.links-seed]
+dir = "shop-api"
+run = ".forge/scripts/links-seed.sh"
+needs = ["postgres"]
+envs = ["links-test"]
+
+[job.table-candidates-seed]
+dir = "shop-api"
+run = ".forge/scripts/table-candidates-seed.sh"
+needs = ["postgres"]
+envs = ["local"]
+
+[job.dedup-bench]
+dir = "shop-api"
+run = ".forge/scripts/dedup-bench.sh"
+timeout_seconds = 3600
+
+[job.dedup-onetime]
+dir = "shop-api"
+run = ".forge/scripts/dedup-onetime.sh"
+
+[job.table-candidates-e2e]
+dir = "shop-web"
+run = "npm run test:e2e"
+timeout_seconds = 1800
+
+# Databases, search, file storage: Forge runs them for you in Docker.
+[resource.postgres]
+compose = "postgres"                 # adopted from storefront' docker-compose.yml (pgvector, 16)
+gives = { DATABASE_URL = "{url}" }
+
+[resource.valkey]
+use = "valkey@8"
+gives = { REDIS_URL = "redis://{host}:{port}" }
+keep = "session"
+
+[resource.search]
+use = "opensearch@2.19.1"
+gives = { ELASTICSEARCH_URL = "http://{host}:{port}" }
+
+[resource.files]
+use = "s3"
+gives = { S3_ENDPOINT = "http://{host}:{port}" }
+buckets = ["uploads", "$EXPORT_BUCKET"]
+
+# Where it runs.
+[env.local]
+resources = ["postgres", "valkey", "search", "files"]
+before = ["migrate", "seed"]
+
+[env.links-test]
+resources = ["postgres", "valkey", "search", "files"]
+before = ["migrate", "links-seed"]
+app.api.run = ".forge/scripts/api-links.sh"
+app.web.port = 3000
+
+[env.sandbox]
+safety = "shared"
+aws = { profile = "shop-sandbox", region = "us-east-2" }
+tunnels = ["sandbox-postgres", "sandbox-search", "sandbox-redis"]
+
+# Private connections: a cloud address on a local port.
+[tunnel.sandbox-postgres]
+kind = "aws-ssm"
+via = "$SANDBOX_BASTION_ID"
+host = "$SANDBOX_DB_HOST"
+port = 5432
+local_port = 15432
+
+[tunnel.sandbox-search]
+kind = "aws-ssm"
+via = "$SANDBOX_BASTION_ID"
+host = "$SANDBOX_SEARCH_HOST"
+port = 443
+local_port = 19200
+
+[tunnel.sandbox-redis]
+kind = "aws-ssm"
+via = "$SANDBOX_BASTION_ID"
+host = "$SANDBOX_REDIS_HOST"
+port = 6379
+local_port = 16379
+
+# Names of hidden values. Set the values in Forge, never here.
+[secret]
+OPENAI_API_KEY = { apps = ["api"], required = true, note = "LLM calls" }
+JWT_SECRET = { apps = ["api", "mcp"], required = true, local = "generate" }
+SANDBOX_DATABASE_URL = { apps = ["api"], note = "sandbox only, through the tunnel" }
+
+[check.node]
+before = true
+needs_tool = "node>=20"
+
+[check.api-up]
+after = "api"
+run = "curl -fsS http://localhost:$PORT/health"

@@ -1,0 +1,6 @@
+# expect: no recipe called `postgress`
+# line: 6
+name = "shop"
+
+[resource.db]
+use = "postgress@17"

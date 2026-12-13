@@ -1,0 +1,385 @@
+name: release
+
+# Builds every Forge artifact and opens a DRAFT GitHub release with them. Runs when a tag v<version> is pushed, or by hand
+# (Actions > release > Run workflow) to rehearse one. Nothing is published: you review the draft and press Publish.
+#
+# Needs one repository secret, FORGE_UPDATE_PRIVATE_KEY: the contents of the update signing key file
+# (~/.config/forge/update-ed25519.key on the build machine). The job fails, before building anything, if it is missing
+# or isn't a key. Everything else is optional; README.md ("Release") lists them.
+#
+# What comes out (3.2.4 as the example):
+#   forge-3.2.4-windows-x86_64-setup.exe        Windows installer (what Windows computers update with)
+#   forge-3.2.4-windows-x86_64.zip              forge.exe + the Linux engine for WSL
+#   forge-linux-x86_64-window / forge-linux-x86_64   Linux app / engine only (what Linux computers update with)
+#   forge-3.2.4-linux-{x86_64,aarch64}.tar.gz   Linux app + plugin + guide
+#   forge_3.2.4_{amd64,arm64}.deb               Debian / Ubuntu package
+#   forge-3.2.4-linux-{x86_64,aarch64}.AppImage
+#   forge-3.2.4-macos-{aarch64,x86_64}.dmg      macOS disk image (ad-hoc signed unless the Apple secrets are set)
+#   forge-3.2.4-macos-{aarch64,x86_64}-app.zip  the same Forge.app, zipped
+#   forge-update.json + forge-update.sig        the signed release list; SHA256SUMS
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  # Fails early and loudly: wrong tag, missing key, wrong key. Also builds the signing tool and reads the public key,
+  # which every build embeds (the app only accepts updates signed by it).
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      pubkey: ${{ steps.key.outputs.pubkey }}
+      linux: ${{ steps.v.outputs.linux }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          ARM: ${{ vars.ARM_RUNNERS }}
+        run: |
+          set -euo pipefail
+          ver="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)"
+          [ -n "$ver" ] || { echo "::error::no version in Cargo.toml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$ver" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME but Cargo.toml says version $ver (expected tag v$ver)"
+            exit 1
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          # Linux arm64 runners are free only for public repositories (see ci.yml).
+          # 22.04 is the oldest hosted Ubuntu: a low glibc floor, so the binaries run on older distros and in WSL.
+          m='[{"arch":"x86_64","os":"ubuntu-22.04"}'
+          if [ "$PRIVATE" != "true" ] || [ "$ARM" = "true" ]; then m="$m"',{"arch":"aarch64","os":"ubuntu-22.04-arm"}'; fi
+          echo "linux={\"include\":$m]}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-tool
+      - id: key
+        env:
+          UPDATE_KEY: ${{ secrets.FORGE_UPDATE_PRIVATE_KEY }}
+          EXPECTED_PUBKEY: ${{ vars.FORGE_UPDATE_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPDATE_KEY" ]; then
+            echo "::error title=Update signing key missing::Add the repository secret FORGE_UPDATE_PRIVATE_KEY (the contents of ~/.config/forge/update-ed25519.key). Without it the release would be unsigned or signed with a new key that no installed Forge trusts, so nothing was built."
+            exit 1
+          fi
+          umask 077
+          keyfile="$RUNNER_TEMP/update-ed25519.key"
+          printf '%s' "$UPDATE_KEY" > "$keyfile"
+          # The tool would make a new key if the file did not exist. It does exist, so it only reads it.
+          cargo build --locked --no-default-features --features release-tool --bin forge-release --target-dir target/tool
+          pub="$(FORGE_UPDATE_KEY_FILE="$keyfile" target/tool/debug/forge-release pubkey)"
+          rm -f "$keyfile"
+          if ! printf '%s' "$pub" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error title=Update signing key invalid::FORGE_UPDATE_PRIVATE_KEY is not a Forge update key."
+            exit 1
+          fi
+          if [ -n "$EXPECTED_PUBKEY" ] && [ "$EXPECTED_PUBKEY" != "$pub" ]; then
+            echo "::error title=Wrong update signing key::The secret's public key does not match the repository variable FORGE_UPDATE_PUBKEY. Builds signed with it would not be accepted by installed copies of Forge."
+            exit 1
+          fi
+          echo "Update public key (public, safe to show): $pub"
+          echo "pubkey=$pub" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-tool
+          path: target/tool/debug/forge-release
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    name: linux-${{ matrix.arch }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.check.outputs.linux) }}
+    env:
+      FORGE_UPDATE_KEY: ${{ needs.check.outputs.pubkey }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.arch }}
+      - name: Build the app (with its window)
+        run: cargo build --release --locked
+      - name: Build the engine only (the WSL sidecar)
+        if: matrix.arch == 'x86_64'
+        run: cargo build --release --locked --no-default-features --target-dir target/headless
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          ./target/release/forge --version
+          # The update public key is compiled in as text: it must be in the binary, or this build can never update.
+          grep -aqF "$FORGE_UPDATE_KEY" target/release/forge || { echo "::error::update key not embedded in the app"; exit 1; }
+          if [ -f target/headless/release/forge ]; then
+            grep -aqF "$FORGE_UPDATE_KEY" target/headless/release/forge || { echo "::error::update key not embedded in the engine"; exit 1; }
+            ./target/headless/release/forge --version
+          fi
+          objdump -T target/release/forge | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n1
+      - name: .deb and AppImage
+        run: |
+          set -euo pipefail
+          mkdir -p art/linux
+          scripts/package-linux.sh --arch ${{ matrix.arch }} --bin target/release/forge --out art/linux
+          cp target/release/forge art/linux/forge
+          ls -l art/linux
+          dpkg-deb --info art/linux/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: art/linux/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x86_64'
+        with:
+          name: engine-linux-x86_64
+          path: target/headless/release/forge
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: [check, linux]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      FORGE_UPDATE_KEY: ${{ needs.check.outputs.pubkey }}
+      # Link the C runtime in: a fresh Windows without the Visual C++ redistributable still starts Forge.
+      RUSTFLAGS: -C target-feature=+crt-static
+      VER: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+      - run: cargo build --release --locked
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          ./target/release/forge.exe --version
+          grep -aqF "$FORGE_UPDATE_KEY" target/release/forge.exe || { echo "::error::update key not embedded"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine-linux-x86_64
+          path: engine
+      # What the installer carries: forge.exe, the Linux engine for WSL, README, guide, plugin files.
+      - name: Stage
+        run: |
+          set -euo pipefail
+          mkdir -p stage out art/windows-x86_64
+          cp target/release/forge.exe stage/forge.exe
+          cp engine/forge stage/forge-linux-x86_64
+          scripts/stage-common.sh stage
+          ls -R stage
+      - name: Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            foreach ($p in "C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe") {
+              if (Test-Path $p) { $iscc = $p; break }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup (ISCC.exe) not found and could not be installed" }
+          Write-Host "using $iscc"
+          $src = (Resolve-Path stage).Path
+          $out = (Resolve-Path out).Path
+          & $iscc /Q "/DAppVersion=$env:VER" "/DSrc=$src" "/DOutDir=$out" packaging\windows\forge.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+      - name: Collect
+        run: |
+          set -euo pipefail
+          setup="out/forge-$VER-windows-x86_64-setup.exe"
+          [ -s "$setup" ] || { echo "::error::the installer was not made ($setup)"; ls -l out; exit 1; }
+          cp "$setup" art/windows-x86_64/
+          cp target/release/forge.exe art/windows-x86_64/forge.exe
+          ls -l art/windows-x86_64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x86_64
+          path: art/windows-x86_64/
+          if-no-files-found: error
+          retention-days: 3
+
+  macos:
+    name: macos-${{ matrix.arch }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { arch: aarch64, os: macos-15 }
+          - { arch: x86_64, os: macos-15-intel }
+    env:
+      FORGE_UPDATE_KEY: ${{ needs.check.outputs.pubkey }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos-${{ matrix.arch }}
+      - run: cargo build --release --locked
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          file target/release/forge
+          ./target/release/forge --version
+          grep -aqF "$FORGE_UPDATE_KEY" target/release/forge || { echo "::error::update key not embedded"; exit 1; }
+      # Optional: a Developer ID certificate (README, "Release"). Without it the app is signed ad hoc.
+      - id: cert
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+        run: |
+          if [ -n "$P12" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "No Developer ID certificate secret, so the app is signed ad hoc."
+          fi
+      - name: Import the Developer ID certificate
+        if: steps.cert.outputs.have == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          kc="$RUNNER_TEMP/forge.keychain-db"
+          pw="$(uuidgen)"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" login.keychain-db
+          id="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application:.*\)".*/\1/p' | head -n1)"
+          [ -n "$id" ] || { echo "::error::no 'Developer ID Application' identity in the certificate"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+      - name: Forge.app, dmg and zip
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p art/macos
+          scripts/package-macos.sh --arch ${{ matrix.arch }} --bin target/release/forge --out art/macos
+          hdiutil verify art/macos/*.dmg
+          ls -l art/macos
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: art/macos/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [check, linux, windows, macos]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VER: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Assemble
+        run: |
+          set -euo pipefail
+          find artifacts -maxdepth 2 | sort
+          scripts/assemble-release.sh --in artifacts --out dist
+          chmod 755 dist/*.AppImage
+      - name: Previous release (its compiled keys are what keys/ is checked against)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The last published release's engine: forge-release refuses keys/update-current.pub unless that build trusts
+          # it (REVIEW-2 H6, docs/RELEASE-KEY.md), so a commit alone can't change the release key.
+          mkdir -p "$RUNNER_TEMP/prev"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern forge-linux-x86_64 --dir "$RUNNER_TEMP/prev" \
+            || { echo "::error::no earlier published release with forge-linux-x86_64 to check the committed keys against"; exit 1; }
+          echo "FORGE_PREVIOUS_RELEASE=$RUNNER_TEMP/prev/forge-linux-x86_64" >> "$GITHUB_ENV"
+      - name: Sign the release list
+        env:
+          UPDATE_KEY: ${{ secrets.FORGE_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$UPDATE_KEY" ] || { echo "::error::FORGE_UPDATE_PRIVATE_KEY is missing"; exit 1; }
+          umask 077
+          keyfile="$RUNNER_TEMP/update-ed25519.key"
+          printf '%s' "$UPDATE_KEY" > "$keyfile"
+          chmod +x artifacts/release-tool/forge-release
+          FORGE_UPDATE_KEY_FILE="$keyfile" artifacts/release-tool/forge-release manifest dist "$VER"
+          rm -f "$keyfile"
+          # The updater needs these three entries; a release without them cannot update Windows or Linux computers.
+          for want in "windows-x86_64-setup.exe" '"role": "window"' '"role": "engine"'; do
+            grep -qF -- "$want" dist/forge-update.json || { echo "::error::forge-update.json has no $want"; exit 1; }
+          done
+          [ -s dist/forge-update.sig ] || { echo "::error::no signature written"; exit 1; }
+          cat dist/forge-update.json
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
+          cat SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<N
+          Forge $VER. Draft built by CI: check the files, then press Publish.
+
+          Install steps for every system are in the README ("Install"). The macOS and Windows installers are not signed by a
+          paid certificate yet, so the first open shows a warning; the README says how to get past it.
+
+          \`forge-update.json\` and \`forge-update.sig\` are the signed list that Forge's own updater trusts. To pass this release to
+          your computers: download all files into one folder and run \`forge update add <folder>\`.
+          N
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "v$VER" dist/* --draft --verify-tag --title "Forge $VER" --notes-file notes.md
+          else
+            gh release create "v$VER" dist/* --draft --target "$GITHUB_SHA" --title "Forge $VER" --notes-file notes.md
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forge-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

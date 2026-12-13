@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Forge mark: a flame over an anvil line, inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF8A4C"
+        android:pathData="M54,27C60,37 69,43 69,56C69,66 62.5,73 54,74.5C45.5,73 39,66 39,56C39,49 42.5,44 46.5,40C46.5,46 49,50 53,51C51,43 52,34.5 54,27Z" />
+    <path android:fillColor="#FFB48A"
+        android:pathData="M54,52C57,56 61,58.5 61,63.5C61,68 58,71 54,71.5C50,71 47,68 47,63.5C47,60.5 49,58.5 51,57C51.5,59.5 52.5,60.5 54,61C53.2,58 53.2,55 54,52Z" />
+    <path android:fillColor="#FF8A4C" android:pathData="M36,78h36a2,2 0,0 1,2 2v0a2,2 0,0 1,-2 2h-36a2,2 0,0 1,-2 -2v0a2,2 0,0 1,2 -2z" />
+</vector>

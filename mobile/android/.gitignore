@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+# Signing never lives in the repo (design section 8)
+*.jks
+*.keystore
+keystore.properties
